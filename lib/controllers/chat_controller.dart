@@ -127,7 +127,6 @@ class ChatController extends ChangeNotifier {
   }
 
   void _handleStreamError(Object error) {
-    debugPrint('Chat stream error: $error');
     _errorMessage = error.toString();
     notifyListeners();
   }
@@ -144,7 +143,6 @@ class ChatController extends ChangeNotifier {
       _subscribeToMessages(_currentChat!.id, uid);
       notifyListeners();
     } catch (e) {
-      debugPrint('Failed to create chat: $e');
       _errorMessage = e.toString();
       notifyListeners();
     }
@@ -214,7 +212,7 @@ class ChatController extends ChangeNotifier {
         type: AttachmentType.audio,
       );
       await _sendTurn(
-        prompt: 'Transcribe this voice message, then respond to what was said.',
+        prompt: 'Respond to this voice message.',
         userText: 'Voice message',
         attachment: attachment,
       );

@@ -8,6 +8,7 @@ import 'package:chat_project/controllers/chat_controller.dart';
 import 'package:chat_project/controllers/settings_controller.dart';
 import 'package:chat_project/controllers/theme_controller.dart';
 import 'package:chat_project/firebase_options.dart';
+import 'package:chat_project/services/gemini_service.dart';
 import 'package:chat_project/views/auth/login_screen.dart';
 import 'package:chat_project/views/chat/chat_screen.dart';
 
@@ -64,9 +65,11 @@ class ChatApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AuthController()..init()),
         ChangeNotifierProvider(create: (_) => ThemeController()),
         ChangeNotifierProvider(create: (_) => SettingsController()),
+        ChangeNotifierProvider(create: (_) => GeminiService()),
         ChangeNotifierProvider(
           create: (context) => ChatController(
             authController: context.read<AuthController>(),
+            geminiService: context.read<GeminiService>(),
           )..init(),
         ),
       ],

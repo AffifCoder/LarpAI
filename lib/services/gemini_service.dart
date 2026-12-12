@@ -1,21 +1,50 @@
-import 'dart:typed_data';
-
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:chat_project/models/attachment.dart';
 
-class GeminiService {
+class GeminiService extends ChangeNotifier {
   GeminiService({FirebaseAI? ai})
       : _ai = ai ?? FirebaseAI.googleAI(app: Firebase.app());
 
   final FirebaseAI _ai;
 
-  static const _modelName = 'gemini-3.5-flash-lite';
+  /// Models offered in Settings. All are usable on the Spark (free) plan;
+  /// availability can vary per project — the API returns a clear error
+  /// if a model isn't enabled for the project.
+  static const availableModels = <String>[
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-2.0-flash',
+    'gemini-2.0-flash-lite',
+  ];
+
+  static const defaultModel = 'gemini-3.5-flash-lite';
+
+  String _modelName = defaultModel;
+
+  String get modelName => _modelName;
+
+  set modelName(String value) {
+    if (_modelName == value) return;
+    _modelName = value;
+    notifyListeners();
+  }
+
+  /// 'gemini-3.5-flash-lite' → 'Gemini 3.5 Flash Lite'
+  static String displayName(String model) {
+    final parts = model.replaceFirst('gemini-', '').split('-');
+    return 'Gemini ${parts.join(' ')}'
+        .split(' ')
+        .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
 
   static const _systemInstruction =
       'You are a helpful assistant inside a chat app. '
       'Answer concisely and helpfully. If the user sends a voice note, '
-      'first transcribe what they said, then respond to it.';
+      'understand what they said and respond to it directly — do not '
+      'repeat, transcribe, or quote what was said.';
 
   Future<String> generateReply({
     required String prompt,

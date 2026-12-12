@@ -2,34 +2,53 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:chat_project/controllers/chat_controller.dart';
 import 'package:chat_project/models/chat_session.dart';
+import 'package:chat_project/views/chat/search_modal.dart';
 import 'package:chat_project/views/chat/widgets/input_bar.dart';
 import 'package:chat_project/views/chat/widgets/message_bubble.dart';
 import 'package:chat_project/views/chat/widgets/side_panel.dart';
 import 'package:chat_project/views/chat/widgets/typing_indicator.dart';
 
-class ChatScreen extends StatelessWidget {
+class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key});
 
   static const _wideBreakpoint = 900.0;
   static const _panelWidth = 280.0;
 
   @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  bool _panelVisible = true;
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth > _wideBreakpoint;
+        final isWide = constraints.maxWidth > ChatScreen._wideBreakpoint;
 
-        final pane = const _ChatPane();
+        final pane = _ChatPane(
+          panelHidden: isWide && !_panelVisible,
+          onShowPanel: () => setState(() => _panelVisible = true),
+          onSearch: () => SearchModal.show(context),
+          onNewChat: () =>
+              context.read<ChatController>().startNewChat(),
+        );
 
         if (isWide) {
           return Scaffold(
             body: Row(
               children: [
-                const SizedBox(
-                  width: _panelWidth,
-                  child: SidePanel(),
-                ),
-                const VerticalDivider(width: 1),
+                if (_panelVisible) ...[
+                  SizedBox(
+                    width: ChatScreen._panelWidth,
+                    child: SidePanel(
+                      onClosePanel: () =>
+                          setState(() => _panelVisible = false),
+                    ),
+                  ),
+                  const VerticalDivider(width: 1),
+                ],
                 Expanded(child: pane),
               ],
             ),
@@ -49,7 +68,7 @@ class ChatScreen extends StatelessWidget {
             ],
           ),
           drawer: const Drawer(
-            width: _panelWidth,
+            width: ChatScreen._panelWidth,
             child: SafeArea(child: SidePanel()),
           ),
           body: pane,
@@ -60,7 +79,17 @@ class ChatScreen extends StatelessWidget {
 }
 
 class _ChatPane extends StatefulWidget {
-  const _ChatPane();
+  const _ChatPane({
+    this.panelHidden = false,
+    this.onShowPanel,
+    this.onSearch,
+    this.onNewChat,
+  });
+
+  final bool panelHidden;
+  final VoidCallback? onShowPanel;
+  final VoidCallback? onSearch;
+  final VoidCallback? onNewChat;
 
   @override
   State<_ChatPane> createState() => _ChatPaneState();
@@ -79,7 +108,13 @@ class _ChatPaneState extends State<_ChatPane> {
 
     return Column(
       children: [
-        if (hasChat)
+        if (widget.panelHidden)
+          _PanelHiddenHeader(
+            onShowPanel: widget.onShowPanel,
+            onSearch: widget.onSearch,
+            onNewChat: widget.onNewChat,
+          )
+        else if (hasChat)
           _ChatHeader(
             title: chat.currentChat!.title,
             isDeleted: chat.isViewingDeleted,
@@ -88,7 +123,7 @@ class _ChatPaneState extends State<_ChatPane> {
           child: !hasChat
               ? const _EmptyChat()
               : messages.isEmpty && !chat.isSending
-                  ? const _EmptyChat()
+                  ? const _ChatEmpty()
                   : ListView.builder(
                       reverse: false,
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -161,6 +196,60 @@ class _ChatHeader extends StatelessWidget {
               style: theme.textTheme.labelSmall
                   ?.copyWith(color: theme.colorScheme.error),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PanelHiddenHeader extends StatelessWidget {
+  const _PanelHiddenHeader({
+    this.onShowPanel,
+    this.onSearch,
+    this.onNewChat,
+  });
+
+  final VoidCallback? onShowPanel;
+  final VoidCallback? onSearch;
+  final VoidCallback? onNewChat;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Show panel',
+            icon: const Icon(Icons.menu),
+            onPressed: onShowPanel,
+          ),
+          Icon(Icons.auto_awesome,
+              size: 20, color: theme.colorScheme.primary),
+          const SizedBox(width: 6),
+          Text(
+            'LarpAI',
+            style: theme.textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const Spacer(),
+          IconButton(
+            tooltip: 'Search chats',
+            icon: const Icon(Icons.search),
+            onPressed: onSearch,
+          ),
+          IconButton(
+            tooltip: 'New chat',
+            icon: const Icon(Icons.add_comment_outlined),
+            onPressed: onNewChat,
+          ),
         ],
       ),
     );
@@ -244,6 +333,34 @@ class _DeletedChatBanner extends StatelessWidget {
     if (confirmed == true) {
       await controller.permanentDelete(chat);
     }
+  }
+}
+
+class _ChatEmpty extends StatelessWidget {
+  const _ChatEmpty();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.auto_awesome,
+              size: 40, color: theme.colorScheme.primary),
+          const SizedBox(height: 12),
+          Text(
+            'Whenever you\'re ready',
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Send a message to start the conversation.',
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -1,69 +1,23 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:chat_project/controllers/auth_controller.dart';
 import 'package:chat_project/controllers/chat_controller.dart';
-import 'package:chat_project/models/chat_message.dart';
 import 'package:chat_project/models/chat_session.dart';
+import 'package:chat_project/views/chat/search_modal.dart';
 import 'package:chat_project/views/chat/widgets/deleted_chat_tile.dart';
 import 'package:chat_project/views/settings/settings_modal.dart';
 
 class SidePanel extends StatefulWidget {
-  const SidePanel({super.key});
+  const SidePanel({super.key, this.onClosePanel});
+
+  final VoidCallback? onClosePanel;
 
   @override
   State<SidePanel> createState() => _SidePanelState();
 }
 
 class _SidePanelState extends State<SidePanel> {
-  final _searchController = TextEditingController();
-  Timer? _debounce;
-  String _query = '';
-  bool _searching = false;
-  List<ChatMessage>? _results;
-  bool _loading = false;
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _onSearchChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), () {
-      if (!mounted) return;
-      setState(() {
-        _query = value;
-        _results = null;
-        _loading = value.trim().isNotEmpty;
-      });
-      if (value.trim().isNotEmpty) _runSearch(value);
-    });
-  }
-
-  Future<void> _runSearch(String query) async {
-    final results = await context.read<ChatController>().searchMessages(query);
-    if (!mounted || _query != query) return;
-    setState(() {
-      _results = results;
-      _loading = false;
-    });
-  }
-
-  void _closeSearch() {
-    setState(() {
-      _searching = false;
-      _searchController.clear();
-      _query = '';
-      _results = null;
-      _loading = false;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
@@ -71,38 +25,26 @@ class _SidePanelState extends State<SidePanel> {
       child: Column(
         children: [
         _Header(
-          searching: _searching,
-          onSearch: () => setState(() => _searching = !_searching),
-          onCloseSearch: _searching ? _closeSearch : null,
-          onClosePanel: () {
-            if (MediaQuery.of(context).size.width <= 900) {
-              Navigator.of(context).maybePop();
-            }
-          },
+          onSearch: () => SearchModal.show(context),
+          onClosePanel: widget.onClosePanel ??
+              () {
+                if (MediaQuery.of(context).size.width <= 900) {
+                  Navigator.of(context).maybePop();
+                }
+              },
         ),
-        if (_searching) ...[
-          _SearchField(
-            controller: _searchController,
-            onChanged: _onSearchChanged,
+        const _NewChatButton(),
+        const TabBar(
+          tabs: [
+            Tab(text: 'Chats'),
+            Tab(text: 'Recently Deleted'),
+          ],
+        ),
+        const Expanded(
+          child: TabBarView(
+            children: [_ChatsTab(), _DeletedTab()],
           ),
-          Expanded(child: _SearchResults(
-            query: _query,
-            results: _results,
-            loading: _loading,
-          )),
-        ] else ...[
-          const TabBar(
-            tabs: [
-              Tab(text: 'Chats'),
-              Tab(text: 'Recently Deleted'),
-            ],
-          ),
-          const Expanded(
-            child: TabBarView(
-              children: [_ChatsTab(), _DeletedTab()],
-            ),
-          ),
-        ],
+        ),
         const Divider(height: 1),
         const _Footer(),
         ],
@@ -113,15 +55,11 @@ class _SidePanelState extends State<SidePanel> {
 
 class _Header extends StatelessWidget {
   const _Header({
-    required this.searching,
     required this.onSearch,
-    required this.onCloseSearch,
     required this.onClosePanel,
   });
 
-  final bool searching;
   final VoidCallback onSearch;
-  final VoidCallback? onCloseSearch;
   final VoidCallback onClosePanel;
 
   @override
@@ -141,128 +79,41 @@ class _Header extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: searching ? 'Close search' : 'Search chats',
-            icon: Icon(searching ? Icons.close : Icons.search),
-            onPressed: searching ? onCloseSearch : onSearch,
+            tooltip: 'Search chats',
+            icon: const Icon(Icons.search),
+            onPressed: onSearch,
           ),
-          if (MediaQuery.of(context).size.width <= 900)
-            IconButton(
-              tooltip: 'Close panel',
-              icon: const Icon(Icons.menu_open),
-              onPressed: onClosePanel,
-            ),
+          IconButton(
+            tooltip: 'Close panel',
+            icon: const Icon(Icons.menu_open),
+            onPressed: onClosePanel,
+          ),
         ],
       ),
     );
   }
 }
 
-class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.onChanged});
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
+class _NewChatButton extends StatelessWidget {
+  const _NewChatButton();
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: TextField(
-        controller: controller,
-        autofocus: true,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          hintText: 'Search chat content',
-          prefixIcon: const Icon(Icons.search, size: 20),
-          isDense: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        ),
-      ),
-    );
-  }
-}
-
-class _SearchResults extends StatelessWidget {
-  const _SearchResults({
-    required this.query,
-    required this.results,
-    required this.loading,
-  });
-
-  final String query;
-  final List<ChatMessage>? results;
-  final bool loading;
-
-  String _chatTitle(ChatController controller, String chatId) {
-    for (final c in controller.activeChats) {
-      if (c.id == chatId) return c.title;
-    }
-    for (final c in controller.deletedChats) {
-      if (c.id == chatId) return '${c.title} (deleted)';
-    }
-    return 'Chat';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final controller = context.read<ChatController>();
-
-    if (query.trim().isEmpty) {
-      return Center(
-        child: Text('Type to search messages',
-            style: theme.textTheme.bodySmall),
-      );
-    }
-    if (loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final results = this.results;
-    if (results == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (results.isEmpty) {
-      return Center(
-        child: Text('No messages match "$query"',
-            style: theme.textTheme.bodySmall),
-      );
-    }
-
-    return ListView.builder(
-      itemCount: results.length,
-      itemBuilder: (context, i) {
-        final msg = results[i];
-        return ListTile(
-          dense: true,
-          leading: Icon(
-            msg.role == MessageRole.user
-                ? Icons.person_outline
-                : Icons.auto_awesome,
-            size: 18,
-          ),
-          title: Text(
-            _chatTitle(controller, msg.chatId),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelMedium,
-          ),
-          subtitle: Text(
-            msg.text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          onTap: () {
-            controller.openSearchResult(msg);
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: SizedBox(
+        width: double.infinity,
+        child: FilledButton.tonalIcon(
+          onPressed: () {
+            context.read<ChatController>().startNewChat();
             if (MediaQuery.of(context).size.width <= 900) {
               Navigator.of(context).maybePop();
             }
           },
-        );
-      },
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('New chat'),
+        ),
+      ),
     );
   }
 }
@@ -328,8 +179,63 @@ class _Footer extends StatelessWidget {
 
 }
 
-class _ChatsTab extends StatelessWidget {
+class _ChatsTab extends StatefulWidget {
   const _ChatsTab();
+
+  @override
+  State<_ChatsTab> createState() => _ChatsTabState();
+}
+
+class _ChatsTabState extends State<_ChatsTab> {
+  final Set<String> _selected = {};
+  bool _selecting = false;
+
+  void _toggleSelect(String id) {
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
+
+  void _exitSelection() {
+    setState(() {
+      _selecting = false;
+      _selected.clear();
+    });
+  }
+
+  void _enterSelection(String id) {
+    setState(() {
+      _selecting = true;
+      _selected.add(id);
+    });
+  }
+
+  Future<void> _pinSelected(List<ChatSession> chats) async {
+    final controller = context.read<ChatController>();
+    for (final id in _selected) {
+      final chat = chats.where((c) => c.id == id).firstOrNull;
+      if (chat != null && !chat.isPinned) await controller.togglePin(chat);
+    }
+    _exitSelection();
+  }
+
+  Future<void> _unpinSelected(List<ChatSession> chats) async {
+    final controller = context.read<ChatController>();
+    for (final id in _selected) {
+      final chat = chats.where((c) => c.id == id).firstOrNull;
+      if (chat != null && chat.isPinned) await controller.togglePin(chat);
+    }
+    _exitSelection();
+  }
+
+  Future<void> _deleteSelected(List<ChatSession> chats) async {
+    final controller = context.read<ChatController>();
+    for (final id in _selected) {
+      final chat = chats.where((c) => c.id == id).firstOrNull;
+      if (chat != null) await controller.softDelete(chat);
+    }
+    _exitSelection();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -348,18 +254,108 @@ class _ChatsTab extends StatelessWidget {
 
     Widget tile(ChatSession chat) => _ChatTile(
           chat: chat,
-          selected: controller.currentChat?.id == chat.id,
+          selected: !_selecting &&
+              controller.currentChat?.id == chat.id,
+          selecting: _selecting,
+          checked: _selected.contains(chat.id),
+          onTap: _selecting
+              ? () => _toggleSelect(chat.id)
+              : () {
+                  controller.selectChat(chat);
+                  if (MediaQuery.of(context).size.width <= 900) {
+                    Navigator.of(context).maybePop();
+                  }
+                },
+          onLongPress: () => _selecting
+              ? _toggleSelect(chat.id)
+              : _enterSelection(chat.id),
+          onSelect: () => _enterSelection(chat.id),
         );
 
-    return ListView(
+    final selectedChats =
+        chats.where((c) => _selected.contains(c.id)).toList();
+    final allPinned = selectedChats.isNotEmpty &&
+        selectedChats.every((c) => c.isPinned);
+
+    return Column(
       children: [
-        if (pinned.isNotEmpty) ...[
-          const _SectionHeader(label: 'Pinned'),
-          ...pinned.map(tile),
-          const Divider(height: 16),
-        ],
-        ...others.map(tile),
+        Expanded(
+          child: ListView(
+            children: [
+              if (pinned.isNotEmpty) ...[
+                const _SectionHeader(label: 'Pinned'),
+                ...pinned.map(tile),
+                const Divider(height: 16),
+              ],
+              ...others.map(tile),
+            ],
+          ),
+        ),
+        if (_selecting)
+          _SelectionBar(
+            count: _selected.length,
+            allPinned: allPinned,
+            onPin: () => _pinSelected(chats),
+            onUnpin: () => _unpinSelected(chats),
+            onDelete: () => _deleteSelected(chats),
+            onClose: _exitSelection,
+          ),
       ],
+    );
+  }
+}
+
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.count,
+    required this.allPinned,
+    required this.onPin,
+    required this.onUnpin,
+    required this.onDelete,
+    required this.onClose,
+  });
+
+  final int count;
+  final bool allPinned;
+  final VoidCallback onPin;
+  final VoidCallback onUnpin;
+  final VoidCallback onDelete;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      child: Row(
+        children: [
+          Text('$count selected', style: theme.textTheme.labelLarge),
+          const Spacer(),
+          IconButton(
+            tooltip: allPinned ? 'Unpin selected' : 'Pin selected',
+            icon: Icon(allPinned
+                ? Icons.push_pin
+                : Icons.push_pin_outlined),
+            onPressed: allPinned ? onUnpin : onPin,
+          ),
+          IconButton(
+            tooltip: 'Delete selected',
+            icon: Icon(Icons.delete_outline,
+                color: theme.colorScheme.error),
+            onPressed: onDelete,
+          ),
+          IconButton(
+            tooltip: 'Cancel selection',
+            icon: const Icon(Icons.close),
+            onPressed: onClose,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -385,10 +381,23 @@ class _SectionHeader extends StatelessWidget {
 }
 
 class _ChatTile extends StatelessWidget {
-  const _ChatTile({required this.chat, required this.selected});
+  const _ChatTile({
+    required this.chat,
+    required this.selected,
+    this.selecting = false,
+    this.checked = false,
+    this.onTap,
+    this.onLongPress,
+    this.onSelect,
+  });
 
   final ChatSession chat;
   final bool selected;
+  final bool selecting;
+  final bool checked;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final VoidCallback? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -399,25 +408,37 @@ class _ChatTile extends StatelessWidget {
 
     return ListTile(
       dense: true,
-      selected: selected,
+      selected: selected || (selecting && checked),
       selectedTileColor: theme.colorScheme.secondaryContainer
           .withValues(alpha: 0.4),
-      leading: chat.isPinned
-          ? Icon(Icons.push_pin, size: 16, color: theme.colorScheme.primary)
-          : null,
+      leading: selecting
+          ? Icon(
+              checked ? Icons.check_circle : Icons.circle_outlined,
+              size: 20,
+              color: checked ? theme.colorScheme.primary : null,
+            )
+          : chat.isPinned
+              ? Icon(Icons.push_pin, size: 16, color: theme.colorScheme.primary)
+              : null,
       title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: subtitle.isEmpty ? null : Text(subtitle),
-      onTap: () {
-        context.read<ChatController>().selectChat(chat);
-        if (MediaQuery.of(context).size.width <= 900) {
-          Navigator.of(context).maybePop();
-        }
-      },
-      trailing: PopupMenuButton<String>(
+      onTap: onTap ??
+          () {
+            context.read<ChatController>().selectChat(chat);
+            if (MediaQuery.of(context).size.width <= 900) {
+              Navigator.of(context).maybePop();
+            }
+          },
+      onLongPress: onLongPress,
+      trailing: selecting
+          ? null
+          : PopupMenuButton<String>(
         icon: const Icon(Icons.more_vert, size: 18),
         onSelected: (value) {
           final controller = context.read<ChatController>();
           switch (value) {
+            case 'select':
+              onSelect?.call();
             case 'rename':
               _showRenameDialog(context, chat);
             case 'pin':
@@ -427,6 +448,15 @@ class _ChatTile extends StatelessWidget {
           }
         },
         itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: 'select',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.check_box_outlined),
+              title: Text('Select'),
+            ),
+          ),
           const PopupMenuItem(
             value: 'rename',
             child: ListTile(

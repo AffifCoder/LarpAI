@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:chat_project/models/chat_message.dart';
+import 'package:chat_project/services/tts_service.dart';
 
 class MessageBubble extends StatelessWidget {
   const MessageBubble({super.key, required this.message});
@@ -61,9 +62,88 @@ class MessageBubble extends StatelessWidget {
                 ),
               ),
             ],
+            if (!_isUser && message.text.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              _MessageActions(text: message.text, color: fg),
+            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+class _MessageActions extends StatefulWidget {
+  const _MessageActions({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  State<_MessageActions> createState() => _MessageActionsState();
+}
+
+class _MessageActionsState extends State<_MessageActions> {
+  bool _speaking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    TtsService.instance.addListener(_onTtsChanged);
+  }
+
+  @override
+  void dispose() {
+    TtsService.instance.removeListener(_onTtsChanged);
+    super.dispose();
+  }
+
+  void _onTtsChanged(bool speaking) {
+    if (!mounted) return;
+    setState(() {
+      _speaking = speaking &&
+          TtsService.instance.activeText == widget.text;
+    });
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.text));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Copied to clipboard')),
+      );
+    }
+  }
+
+  Future<void> _toggleSpeak() => TtsService.instance.toggle(widget.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color.withValues(alpha: 0.7);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _copy,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(Icons.copy_outlined, size: 15, color: color),
+          ),
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _toggleSpeak,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(
+              _speaking ? Icons.graphic_eq : Icons.volume_up_outlined,
+              size: 15,
+              color: color,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
