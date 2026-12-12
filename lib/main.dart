@@ -3,6 +3,7 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart';
+import 'package:chat_project/config/env.dart';
 import 'package:chat_project/controllers/auth_controller.dart';
 import 'package:chat_project/controllers/chat_controller.dart';
 import 'package:chat_project/controllers/settings_controller.dart';
@@ -19,6 +20,7 @@ const String kRecaptchaSiteKey = '';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Env.load();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );

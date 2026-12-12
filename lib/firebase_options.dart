@@ -7,6 +7,7 @@
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
+import 'package:chat_project/config/env.dart';
 
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
@@ -25,15 +26,17 @@ class DefaultFirebaseOptions {
     }
   }
 
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'REDACTED',
-    appId: 'REDACTED',
-    messagingSenderId: 'REDACTED',
-    projectId: 'REDACTED',
-    authDomain: 'REDACTED.firebaseapp.com',
-    storageBucket: 'REDACTED.firebasestorage.app',
-    measurementId: 'REDACTED',
-  );
+  // Values come from `.env` (gitignored) — see `.env.example`.
+  // Requires `await Env.load()` in main() before Firebase.initializeApp.
+  static FirebaseOptions get web => FirebaseOptions(
+        apiKey: Env.firebaseApiKey,
+        appId: Env.firebaseAppId,
+        messagingSenderId: Env.firebaseMessagingSenderId,
+        projectId: Env.firebaseProjectId,
+        authDomain: Env.firebaseAuthDomain,
+        storageBucket: Env.firebaseStorageBucket,
+        measurementId: Env.firebaseMeasurementId,
+      );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'YOUR_ANDROID_API_KEY',
