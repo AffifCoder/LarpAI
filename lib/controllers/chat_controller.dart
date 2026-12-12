@@ -1,0 +1,301 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:chat_project/controllers/auth_controller.dart';
+import 'package:chat_project/models/attachment.dart';
+import 'package:chat_project/models/chat_message.dart';
+import 'package:chat_project/models/chat_session.dart';
+import 'package:chat_project/models/user.dart';
+import 'package:chat_project/services/chat_repository.dart';
+import 'package:chat_project/services/gemini_service.dart';
+import 'package:chat_project/services/storage_service.dart';
+import 'package:chat_project/services/voice_recorder.dart';
+import 'package:chat_project/utils/bytes_loader.dart';
+import 'package:uuid/uuid.dart';
+
+class ChatController extends ChangeNotifier {
+  ChatController({
+    required AuthController authController,
+    ChatRepository? chatRepository,
+    GeminiService? geminiService,
+    StorageService? storageService,
+    VoiceRecorder? voiceRecorder,
+  })  : _auth = authController,
+        _chats = chatRepository ?? ChatRepository(),
+        _gemini = geminiService ?? GeminiService(),
+        _storage = storageService ?? StorageService(),
+        _voice = voiceRecorder ?? RecordVoiceRecorder();
+
+  final AuthController _auth;
+  final ChatRepository _chats;
+  final GeminiService _gemini;
+  final StorageService _storage;
+  final VoiceRecorder _voice;
+  final _uuid = const Uuid();
+
+  StreamSubscription<AppUser?>? _authSub;
+  StreamSubscription<List<ChatSession>>? _activeSub;
+  StreamSubscription<List<ChatSession>>? _deletedSub;
+  StreamSubscription<List<ChatMessage>>? _messagesSub;
+
+  List<ChatSession> _activeChats = [];
+  List<ChatSession> _deletedChats = [];
+  List<ChatMessage> _currentMessages = [];
+  ChatSession? _currentChat;
+  String? _activeUserId;
+
+  bool _isSending = false;
+  bool _isRecording = false;
+  String? _errorMessage;
+
+  List<ChatSession> get activeChats => _activeChats;
+  List<ChatSession> get deletedChats => _deletedChats;
+  List<ChatMessage> get currentMessages => _currentMessages;
+  ChatSession? get currentChat => _currentChat;
+  bool get isSending => _isSending;
+  bool get isRecording => _isRecording;
+  String? get errorMessage => _errorMessage;
+  VoiceRecorder get voiceRecorder => _voice;
+
+  void init() {
+    _authSub ??= _auth.authStateChangesForChat.listen((user) {
+      _activeUserId = user?.id;
+      _resetChatState();
+      if (user != null) _subscribeToUserData(user.id);
+      notifyListeners();
+    });
+  }
+
+  void _subscribeToUserData(String userId) {
+    _activeSub?.cancel();
+    _deletedSub?.cancel();
+    _activeSub = _chats.watchActiveChats(userId).listen((chats) {
+      _activeChats = chats;
+      notifyListeners();
+    });
+    _deletedSub = _chats.watchDeletedChats(userId).listen((chats) {
+      _deletedChats = chats;
+      notifyListeners();
+    });
+  }
+
+  void _resetChatState() {
+    _activeSub?.cancel();
+    _deletedSub?.cancel();
+    _messagesSub?.cancel();
+    _activeChats = [];
+    _deletedChats = [];
+    _currentMessages = [];
+    _currentChat = null;
+  }
+
+  void clearError() {
+    _errorMessage = null;
+    notifyListeners();
+  }
+
+  // ---------- Chat selection ----------
+
+  Future<void> startNewChat() async {
+    final uid = _activeUserId;
+    if (uid == null) return;
+    _currentChat = await _chats.createChat(userId: uid);
+    _subscribeToMessages(_currentChat!.id);
+    notifyListeners();
+  }
+
+  void selectChat(ChatSession chat) {
+    if (_currentChat?.id == chat.id) return;
+    _currentChat = chat;
+    _subscribeToMessages(chat.id);
+    notifyListeners();
+  }
+
+  void _subscribeToMessages(String chatId) {
+    _messagesSub?.cancel();
+    _currentMessages = [];
+    _messagesSub = _chats.watchMessages(chatId).listen((messages) {
+      _currentMessages = messages;
+      notifyListeners();
+    });
+  }
+
+  // ---------- Sending ----------
+
+  Future<void> sendText(String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || _isSending) return;
+    await _sendTurn(prompt: trimmed, userText: trimmed);
+  }
+
+  Future<void> sendWithAttachment({
+    required String text,
+    required Attachment attachment,
+  }) async {
+    if (_isSending) return;
+    await _sendTurn(
+      prompt: text.trim().isEmpty
+          ? _defaultPromptFor(attachment)
+          : text.trim(),
+      userText: text.trim().isEmpty ? _attachmentLabel(attachment) : text.trim(),
+      attachment: attachment,
+    );
+  }
+
+  Future<void> sendVoice(String filePath) async {
+    if (_isSending || filePath.isEmpty) return;
+    _isSending = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final bytes = await readFileBytes(filePath);
+      final attachment = Attachment(
+        bytes: bytes,
+        fileName: 'voice_${DateTime.now().millisecondsSinceEpoch}.m4a',
+        mimeType: 'audio/mp4',
+        type: AttachmentType.audio,
+      );
+      await _sendTurn(
+        prompt: 'Transcribe this voice message, then respond to what was said.',
+        userText: 'Voice message',
+        attachment: attachment,
+      );
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isSending = false;
+      notifyListeners();
+    }
+  }
+
+  String _defaultPromptFor(Attachment a) {
+    switch (a.type) {
+      case AttachmentType.image:
+        return 'What is in this image? Describe it.';
+      case AttachmentType.pdf:
+        return 'Summarize this document.';
+      case AttachmentType.audio:
+        return 'Transcribe this audio and respond to it.';
+      case AttachmentType.none:
+        return '';
+    }
+  }
+
+  String _attachmentLabel(Attachment a) {
+    switch (a.type) {
+      case AttachmentType.image:
+        return 'Image';
+      case AttachmentType.pdf:
+        return 'PDF: ${a.fileName}';
+      case AttachmentType.audio:
+        return 'Voice message';
+      case AttachmentType.none:
+        return '';
+    }
+  }
+
+  Future<void> _sendTurn({
+    required String prompt,
+    required String userText,
+    Attachment? attachment,
+  }) async {
+    final uid = _activeUserId;
+    if (uid == null) return;
+
+    _isSending = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    ChatSession? chat = _currentChat;
+    try {
+      chat ??= await _chats.createChat(userId: uid);
+      _currentChat = chat;
+      _subscribeToMessages(chat.id);
+
+      String? attachmentUrl;
+      if (attachment != null) {
+        attachmentUrl = await _storage.uploadAttachment(
+          userId: uid,
+          chatId: chat.id,
+          bytes: attachment.bytes,
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+        );
+      }
+
+      await _chats.addMessage(ChatMessage(
+        id: '',
+        chatId: chat.id,
+        userId: uid,
+        role: MessageRole.user,
+        text: userText,
+        attachmentType: attachment?.type ?? AttachmentType.none,
+        attachmentUrl: attachmentUrl,
+        attachmentMimeType: attachment?.mimeType,
+        attachmentFileName: attachment?.fileName,
+      ));
+
+      final reply = await _gemini.generateReply(
+        prompt: prompt,
+        attachment: attachment,
+      );
+
+      await _chats.addMessage(ChatMessage(
+        id: '',
+        chatId: chat.id,
+        userId: uid,
+        role: MessageRole.assistant,
+        text: reply.isEmpty ? '(empty response)' : reply,
+      ));
+
+      await _maybeUpdateTitle(chat, userText);
+      await _chats.touchChat(chat.id);
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isSending = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _maybeUpdateTitle(ChatSession chat, String userText) async {
+    if (chat.title != 'New chat') return;
+    final source = userText == 'Voice message' ? 'Voice chat' : userText;
+    final title = source.length > 40 ? '${source.substring(0, 40)}…' : source;
+    await _chats.updateChatTitle(chat.id, title);
+    _currentChat = ChatSession(
+      id: chat.id,
+      userId: chat.userId,
+      title: title,
+      createdAt: chat.createdAt,
+      updatedAt: DateTime.now(),
+    );
+  }
+
+  // ---------- Soft delete / restore ----------
+
+  Future<void> softDelete(ChatSession chat) async {
+    await _chats.softDeleteChat(chat.id);
+    if (_currentChat?.id == chat.id) {
+      _currentChat = null;
+      _messagesSub?.cancel();
+      _currentMessages = [];
+    }
+    notifyListeners();
+  }
+
+  Future<void> restore(ChatSession chat) async {
+    await _chats.restoreChat(chat.id);
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    _activeSub?.cancel();
+    _deletedSub?.cancel();
+    _messagesSub?.cancel();
+    _voice.dispose();
+    super.dispose();
+  }
+}
