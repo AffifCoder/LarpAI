@@ -14,16 +14,19 @@ class AuthController extends ChangeNotifier {
   StreamSubscription<AppUser?>? _sub;
   AppUser? _currentUser;
   bool _isLoading = false;
+  bool _initialized = false;
   String? _errorMessage;
 
   AppUser? get currentUser => _currentUser;
   bool get isLoading => _isLoading;
+  bool get isInitialized => _initialized;
   String? get errorMessage => _errorMessage;
   bool get isAuthenticated => _currentUser != null;
 
   void init() {
     _sub ??= _authService.authStateChanges.listen((user) {
       _currentUser = user;
+      _initialized = true;
       notifyListeners();
     });
   }

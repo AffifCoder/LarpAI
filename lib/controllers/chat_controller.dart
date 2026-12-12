@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:chat_project/controllers/auth_controller.dart';
@@ -12,7 +11,6 @@ import 'package:chat_project/services/gemini_service.dart';
 import 'package:chat_project/services/storage_service.dart';
 import 'package:chat_project/services/voice_recorder.dart';
 import 'package:chat_project/utils/bytes_loader.dart';
-import 'package:uuid/uuid.dart';
 
 class ChatController extends ChangeNotifier {
   ChatController({
@@ -32,7 +30,6 @@ class ChatController extends ChangeNotifier {
   final GeminiService _gemini;
   final StorageService _storage;
   final VoiceRecorder _voice;
-  final _uuid = const Uuid();
 
   StreamSubscription<AppUser?>? _authSub;
   StreamSubscription<List<ChatSession>>? _activeSub;
@@ -46,7 +43,6 @@ class ChatController extends ChangeNotifier {
   String? _activeUserId;
 
   bool _isSending = false;
-  bool _isRecording = false;
   String? _errorMessage;
 
   List<ChatSession> get activeChats => _activeChats;
@@ -54,7 +50,6 @@ class ChatController extends ChangeNotifier {
   List<ChatMessage> get currentMessages => _currentMessages;
   ChatSession? get currentChat => _currentChat;
   bool get isSending => _isSending;
-  bool get isRecording => _isRecording;
   String? get errorMessage => _errorMessage;
   VoiceRecorder get voiceRecorder => _voice;
 

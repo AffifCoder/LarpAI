@@ -1,5 +1,7 @@
 import 'package:chat_project/models/chat_message.dart';
 
+export 'package:chat_project/models/chat_message.dart' show AttachmentType;
+
 /// In-memory representation of a picked file before it is uploaded
 /// to Firebase Storage and sent to Gemini.
 class Attachment {

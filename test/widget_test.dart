@@ -1,30 +1,36 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:chat_project/main.dart';
+import 'package:chat_project/models/attachment.dart';
+import 'package:chat_project/utils/file_utils.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('attachmentTypeForFileName', () {
+    test('classifies images', () {
+      expect(attachmentTypeForFileName('photo.JPG'), AttachmentType.image);
+      expect(attachmentTypeForFileName('pic.png'), AttachmentType.image);
+      expect(attachmentTypeForFileName('scan.webp'), AttachmentType.image);
+    });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('classifies pdf', () {
+      expect(attachmentTypeForFileName('doc.pdf'), AttachmentType.pdf);
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('classifies audio', () {
+      expect(attachmentTypeForFileName('note.m4a'), AttachmentType.audio);
+      expect(attachmentTypeForFileName('clip.mp3'), AttachmentType.audio);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('returns none for unknown', () {
+      expect(attachmentTypeForFileName('archive.zip'), AttachmentType.none);
+      expect(attachmentTypeForFileName('noext'), AttachmentType.none);
+    });
+  });
+
+  group('mimeTypeForFileName', () {
+    test('maps common types', () {
+      expect(mimeTypeForFileName('a.png'), 'image/png');
+      expect(mimeTypeForFileName('a.pdf'), 'application/pdf');
+      expect(mimeTypeForFileName('a.m4a'), 'audio/mp4');
+      expect(mimeTypeForFileName('a.xyz'), 'application/octet-stream');
+    });
   });
 }

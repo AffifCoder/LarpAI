@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:uuid/uuid.dart';
 
@@ -21,7 +23,7 @@ class StorageService {
     final path = 'users/$userId/chats/$chatId/${_uuid.v4()}.$ext';
     final ref = _storage.ref().child(path);
     final metadata = SettableMetadata(contentType: mimeType);
-    await ref.putData(bytes, metadata);
+    await ref.putData(Uint8List.fromList(bytes), metadata);
     return ref.getDownloadURL();
   }
 }
