@@ -1,16 +1,24 @@
 # LarpAI
 
-AI chat app built with Flutter (MVC), Firebase Auth, Firestore, Firebase Storage,
+AI chat app built with Flutter, Firebase Auth, Firestore, Firebase Storage,
 and Gemini via **Firebase AI Logic** (`firebase_ai`). No API keys in the client.
 
 ## Features
 
 - Email/password sign up & login (Firebase Auth)
 - Persistent chat history in Firestore, per user
-- Soft-delete chats into **Recently Deleted** with restore; Firestore TTL
-  permanently deletes them after 30 days
-- Side panel: Drawer on mobile, persistent panel on wide screens (>900dp)
+- Chats: rename, pin/unpin, multi-select (pin/unpin/delete), soft-delete into
+  **Recently Deleted** with restore or permanent delete; Firestore TTL removes
+  them permanently after 30 days
+- Deleted chats can be opened read-only with a restore/delete banner
+- Side panel: Drawer on mobile, persistent & closable panel on wide screens
+  (>900dp) with a top bar (menu / search / new chat) when hidden
+- **Search modal**: searches message content across all chats, opens the match
+- **Settings modal**: General (theme buttons, AI model picker), Profile
+  (name/email edit, change password, delete account), Data (export note,
+  delete all chats, sign out), About
 - Multimodal input: text, image/PDF attachments, voice messages (record → Gemini)
+- Assistant messages: copy + read-aloud (TTS) actions
 - Material 3 light & dark themes
 
 ## Architecture (MVC)
@@ -19,9 +27,12 @@ and Gemini via **Firebase AI Logic** (`firebase_ai`). No API keys in the client.
 lib/
   models/       User, ChatSession, ChatMessage, Attachment
   services/     AuthService, ChatRepository, GeminiService,
-                StorageService, VoiceRecorder (interface + record impl)
-  controllers/  AuthController, ChatController (ChangeNotifier + Provider)
-  views/        auth/, chat/ (screens + widgets)
+                StorageService, ProfileService, TtsService,
+                VoiceRecorder (interface + record impl)
+  controllers/  AuthController, ChatController, SettingsController,
+                ThemeController (ChangeNotifier + Provider)
+  views/        auth/, chat/ (screens + widgets + search_modal),
+                settings/ (settings_modal + tabs + setting_row)
   utils/        file mime helpers, cross-platform bytes loader
 ```
 
@@ -38,7 +49,8 @@ services → controllers → views.
    - Firestore Database → create database (production mode)
    - Storage → get started
    - **Firebase AI Logic** → enable and configure a Gemini model
-     (e.g. `gemini-2.5-flash`)
+   - **App Check** → register your app; for web debug use the debug provider
+     (see Running)
 
 3. **Generate config files**:
 
@@ -47,7 +59,7 @@ services → controllers → views.
    flutterfire configure
    ```
 
-   This writes `lib/firebase_options.dart` (currently a placeholder) and
+   This writes `lib/firebase_options.dart` and
    `android/app/google-services.json` / iOS `GoogleService-Info.plist`.
 
 4. **Deploy security rules** (included in repo):
@@ -56,7 +68,8 @@ services → controllers → views.
    firebase deploy --only firestore:rules,storage
    ```
 
-   - `firestore.rules` — users can only access their own `chats`/`messages`
+   - `firestore.rules` — users can only access their own `chats`/`messages`.
+     Message queries must constrain `userId` (rules are not filters).
    - `storage.rules` — users can only access `users/{uid}/...`
 
 5. **Enable Firestore TTL** for the 30-day deletion:
@@ -70,19 +83,11 @@ services → controllers → views.
 ```bash
 flutter pub get
 flutter run            # pick a device/emulator
-flutter run -d chrome  # web
+flutter run -d chrome --web-port=7357   # web (fixed port recommended)
 ```
 
-## Notes
-
-- **Firebase Storage on Spark**: Storage requires a billing account. The app
-  still works without it — attachments are sent to Gemini inline, and files
-  ≤512KB are stored as base64 inside the Firestore message so they render in
-  chat history. Larger files are sent to Gemini but won't have a persisted
-  preview. Upgrade to Blaze to enable full Storage uploads.
-- Voice recording uses the `record` package (AAC-LC `.m4a`, 16 kHz mono).
-  The pipeline is isolated behind `VoiceRecorder` so it can be swapped for the
-  Firebase AI Live API later.
-- Attachments are uploaded to Firebase Storage and also sent inline to Gemini.
-- Microphone permission is declared for Android/iOS/macOS; the browser will
-  prompt for mic access on web.
+**Web / App Check:** in debug builds the app uses the App Check debug
+provider. The debug token is bound to the browser origin, so always run on a
+**fixed port** — a random port generates a new token each launch and Firebase
+calls fail with 403. 
+Register the printed token once in Security -> App Check -> Debug tokens
