@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:chat_project/controllers/chat_controller.dart';
@@ -102,6 +103,19 @@ class _InputBarState extends State<InputBar> {
     _focus.requestFocus();
   }
 
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.enter &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isMetaPressed &&
+        !HardwareKeyboard.instance.isAltPressed) {
+      _send();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final chat = context.watch<ChatController>();
@@ -132,7 +146,9 @@ class _InputBarState extends State<InputBar> {
                   onPressed: chat.isSending ? null : _pickAttachment,
                 ),
                 Expanded(
-                  child: TextField(
+                  child: Focus(
+                    onKeyEvent: _onKeyEvent,
+                    child: TextField(
                     controller: _text,
                     focusNode: _focus,
                     minLines: 1,
@@ -148,6 +164,7 @@ class _InputBarState extends State<InputBar> {
                       isDense: true,
                     ),
                     onSubmitted: (_) => _send(),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 4),

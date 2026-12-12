@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart';
 import 'package:chat_project/controllers/auth_controller.dart';
 import 'package:chat_project/controllers/chat_controller.dart';
+import 'package:chat_project/controllers/settings_controller.dart';
+import 'package:chat_project/controllers/theme_controller.dart';
 import 'package:chat_project/firebase_options.dart';
 import 'package:chat_project/views/auth/login_screen.dart';
 import 'package:chat_project/views/chat/chat_screen.dart';
@@ -60,27 +62,32 @@ class ChatApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthController()..init()),
+        ChangeNotifierProvider(create: (_) => ThemeController()),
+        ChangeNotifierProvider(create: (_) => SettingsController()),
         ChangeNotifierProvider(
           create: (context) => ChatController(
             authController: context.read<AuthController>(),
           )..init(),
         ),
       ],
-      child: MaterialApp(
-        title: 'LarpAI',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-          useMaterial3: true,
-        ),
-        darkTheme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.deepPurple,
-            brightness: Brightness.dark,
+      child: Consumer<ThemeController>(
+        builder: (context, theme, _) => MaterialApp(
+          title: 'LarpAI',
+          debugShowCheckedModeBanner: false,
+          themeMode: theme.themeMode,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+            useMaterial3: true,
           ),
-          useMaterial3: true,
+          darkTheme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: Colors.deepPurple,
+              brightness: Brightness.dark,
+            ),
+            useMaterial3: true,
+          ),
+          home: const AuthGate(),
         ),
-        home: const AuthGate(),
       ),
     );
   }

@@ -10,7 +10,7 @@ class GeminiService {
 
   final FirebaseAI _ai;
 
-  static const _modelName = 'gemini-2.5-flash';
+  static const _modelName = 'gemini-3.5-flash-lite';
 
   static const _systemInstruction =
       'You are a helpful assistant inside a chat app. '

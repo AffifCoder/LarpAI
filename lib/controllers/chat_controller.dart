@@ -96,6 +96,36 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------- Search ----------
+
+  Future<List<ChatMessage>> searchMessages(String query) async {
+    final uid = _activeUserId;
+    if (uid == null || query.trim().isEmpty) return const [];
+    try {
+      return await _chats.searchMessages(uid, query);
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return const [];
+    }
+  }
+
+  /// Opens the chat that contains a search result message.
+  Future<void> openSearchResult(ChatMessage message) async {
+    try {
+      final chat = await _chats.getChat(message.chatId);
+      if (chat == null) return;
+      if (!chat.isDeleted) {
+        selectChat(chat);
+      } else {
+        viewDeletedChat(chat);
+      }
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
+  }
+
   void _handleStreamError(Object error) {
     debugPrint('Chat stream error: $error');
     _errorMessage = error.toString();
@@ -382,6 +412,22 @@ class ChatController extends ChangeNotifier {
           expireAt: null,
         );
       }
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteAllChats() async {
+    final uid = _activeUserId;
+    if (uid == null) return;
+    try {
+      await _chats.deleteAllUserChats(uid);
+      _currentChat = null;
+      _viewingDeleted = false;
+      _messagesSub?.cancel();
+      _currentMessages = [];
       notifyListeners();
     } catch (e) {
       _errorMessage = e.toString();

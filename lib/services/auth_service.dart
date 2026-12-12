@@ -47,4 +47,14 @@ class AuthService {
   }
 
   Future<void> signOut() => _auth.signOut();
+
+  /// Reloads the Firebase user and returns the refreshed [AppUser],
+  /// or null if signed out.
+  Future<AppUser?> reloadUser() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    await user.reload();
+    final refreshed = _auth.currentUser;
+    return refreshed == null ? null : AppUser.fromFirebaseUser(refreshed);
+  }
 }

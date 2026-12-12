@@ -142,6 +142,46 @@ class ChatRepository {
     await batch.commit();
   }
 
+  /// Case-insensitive substring search over the user's message texts.
+  /// Firestore can't do `contains` queries, so this scans the user's
+  /// messages client-side and caps results. Fine for personal-scale data.
+  Future<List<ChatMessage>> searchMessages(String userId, String query) async {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final snap = await _messages.where('userId', isEqualTo: userId).get();
+    final results = snap.docs
+        .map(ChatMessage.fromFirestore)
+        .where((m) => m.text.toLowerCase().contains(q))
+        .toList()
+      ..sort((a, b) => (b.createdAt ?? DateTime(0))
+          .compareTo(a.createdAt ?? DateTime(0)));
+    return results.take(50).toList();
+  }
+
+  /// Deletes every chat and message belonging to [userId]. Used by the
+  /// Data settings tab. Batches respect the 500-write limit.
+  Future<void> deleteAllUserChats(String userId) async {
+    final chatSnap = await _chats.where('userId', isEqualTo: userId).get();
+    final msgSnap = await _messages.where('userId', isEqualTo: userId).get();
+    final refs = <DocumentReference<Map<String, dynamic>>>[
+      ...chatSnap.docs.map((d) => d.reference),
+      ...msgSnap.docs.map((d) => d.reference),
+    ];
+    for (var i = 0; i < refs.length; i += 500) {
+      final batch = _db.batch();
+      for (final ref in refs.skip(i).take(500)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+  }
+
+  Future<ChatSession?> getChat(String chatId) async {
+    final doc = await _chats.doc(chatId).get();
+    if (!doc.exists) return null;
+    return ChatSession.fromFirestore(doc);
+  }
+
   Query<Map<String, dynamic>> _messagesForChat(String chatId, String userId) {
     return _messages
         .where('chatId', isEqualTo: chatId)

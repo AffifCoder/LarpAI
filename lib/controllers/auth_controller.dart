@@ -57,6 +57,12 @@ class AuthController extends ChangeNotifier {
     await _authService.signOut();
   }
 
+  /// Re-reads the Firebase user (e.g. after a profile update) and notifies.
+  Future<void> refreshUser() async {
+    _currentUser = await _authService.reloadUser();
+    notifyListeners();
+  }
+
   Future<bool> _run(Future<AppUser> Function() action) async {
     _isLoading = true;
     _errorMessage = null;
