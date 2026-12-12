@@ -26,12 +26,13 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'YOUR_WEB_API_KEY',
-    appId: 'YOUR_WEB_APP_ID',
-    messagingSenderId: 'YOUR_SENDER_ID',
-    projectId: 'YOUR_PROJECT_ID',
-    authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-    storageBucket: 'YOUR_PROJECT_ID.appspot.com',
+    apiKey: 'REDACTED',
+    appId: 'REDACTED',
+    messagingSenderId: 'REDACTED',
+    projectId: 'REDACTED',
+    authDomain: 'REDACTED.firebaseapp.com',
+    storageBucket: 'REDACTED.firebasestorage.app',
+    measurementId: 'REDACTED',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
