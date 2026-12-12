@@ -41,8 +41,6 @@ dependencies:
   cloud_firestore: ^7.0.0
   firebase_storage: ^14.0.0
   firebase_ai: 5.2.0
-  firebase_app_check: ^0.5.2
-
   # State management
   provider: ^6.1.5
 
@@ -82,7 +80,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - .env
+    - .env.app
 
   # To add assets to your application, add an assets section, like this:
   # assets:

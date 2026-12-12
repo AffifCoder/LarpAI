@@ -91,3 +91,21 @@ provider. The debug token is bound to the browser origin, so always run on a
 **fixed port** — a random port generates a new token each launch and Firebase
 calls fail with 403. 
 Register the printed token once in Security -> App Check -> Debug tokens
+
+## Deploy (Firebase Hosting)
+
+Live at:
+
+- https://larpai-ccf40.web.app
+- https://larpai-ccf40.firebaseapp.com
+
+```bash
+flutter build web --release
+firebase deploy --only hosting
+```
+
+`firebase.json` is configured with `build/web` as the public dir and an SPA
+rewrite to `index.html`. Release builds skip App Check unless
+`kRecaptchaSiteKey` is set in `lib/main.dart` — for production, register a
+reCAPTCHA v3 provider in Firebase App Check and set that key, or set the
+relevant APIs to Unenforced in the App Check console.

@@ -11,11 +11,6 @@ random port each launch which invalidates the token (403
 flutter run -d chrome --web-port=65372
 ```
 
-The debug token for this origin has been registered in the Firebase project
-(`larpai-ccf40`, web app `<WEB_APP_ID>`).
-Do not commit the token value; manage it via
-`firebase appcheck:debugtokens:*` or the Firebase Console.
-
 ## Verify
 
 ```bash

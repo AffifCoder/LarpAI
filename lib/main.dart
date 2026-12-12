@@ -30,11 +30,16 @@ Future<void> main() async {
 
 Future<void> _activateAppCheck() async {
   if (kIsWeb) {
-    await FirebaseAppCheck.instance.activate(
-      providerWeb: kDebugMode || kRecaptchaSiteKey.isEmpty
-          ? WebDebugProvider()
-          : ReCaptchaV3Provider(kRecaptchaSiteKey),
-    );
+    if (kDebugMode) {
+      await FirebaseAppCheck.instance.activate(
+        providerWeb: WebDebugProvider(),
+      );
+    } else if (kRecaptchaSiteKey.isNotEmpty) {
+      await FirebaseAppCheck.instance.activate(
+        providerWeb: ReCaptchaV3Provider(kRecaptchaSiteKey),
+      );
+    }
+    // Release build without a site key: skip App Check entirely.
     return;
   }
 
