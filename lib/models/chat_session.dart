@@ -8,6 +8,7 @@ class ChatSession {
     this.createdAt,
     this.updatedAt,
     this.isDeleted = false,
+    this.isPinned = false,
     this.deletedAt,
     this.expireAt,
   });
@@ -18,6 +19,7 @@ class ChatSession {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final bool isDeleted;
+  final bool isPinned;
   final DateTime? deletedAt;
   final DateTime? expireAt;
 
@@ -38,6 +40,7 @@ class ChatSession {
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
       isDeleted: data['isDeleted'] as bool? ?? false,
+      isPinned: data['isPinned'] as bool? ?? false,
       deletedAt: (data['deletedAt'] as Timestamp?)?.toDate(),
       expireAt: (data['expireAt'] as Timestamp?)?.toDate(),
     );
@@ -48,6 +51,7 @@ class ChatSession {
       'userId': userId,
       'title': title,
       'isDeleted': isDeleted,
+      'isPinned': isPinned,
       'deletedAt': deletedAt != null ? Timestamp.fromDate(deletedAt!) : null,
       'expireAt': expireAt != null ? Timestamp.fromDate(expireAt!) : null,
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),

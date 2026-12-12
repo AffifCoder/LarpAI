@@ -30,8 +30,11 @@ class ChatRepository {
         .snapshots()
         .map((snap) {
           final chats = snap.docs.map(ChatSession.fromFirestore).toList()
-            ..sort((a, b) => (b.updatedAt ?? DateTime(0))
-                .compareTo(a.updatedAt ?? DateTime(0)));
+            ..sort((a, b) {
+              if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+              return (b.updatedAt ?? DateTime(0))
+                  .compareTo(a.updatedAt ?? DateTime(0));
+            });
           return chats;
         });
   }
@@ -88,6 +91,23 @@ class ChatRepository {
     await _chats.doc(chatId).update({
       'updatedAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  Future<void> setPinned(String chatId, bool pinned) async {
+    await _chats.doc(chatId).update({'isPinned': pinned});
+  }
+
+  /// Permanently deletes a chat and all of its messages. Used by the
+  /// "Delete forever" action in Recently Deleted (Firestore TTL handles
+  /// automatic expiry separately).
+  Future<void> permanentDeleteChat(String chatId, String userId) async {
+    final batch = _db.batch();
+    batch.delete(_chats.doc(chatId));
+    final messages = await _messagesForChat(chatId, userId).get();
+    for (final doc in messages.docs) {
+      batch.delete(doc.reference);
+    }
+    await batch.commit();
   }
 
   Future<void> softDeleteChat(String chatId, String userId) async {

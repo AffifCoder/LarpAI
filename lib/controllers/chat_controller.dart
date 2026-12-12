@@ -44,6 +44,7 @@ class ChatController extends ChangeNotifier {
   List<ChatSession> _deletedChats = [];
   List<ChatMessage> _currentMessages = [];
   ChatSession? _currentChat;
+  bool _viewingDeleted = false;
   String? _activeUserId;
 
   bool _isSending = false;
@@ -53,6 +54,7 @@ class ChatController extends ChangeNotifier {
   List<ChatSession> get deletedChats => _deletedChats;
   List<ChatMessage> get currentMessages => _currentMessages;
   ChatSession? get currentChat => _currentChat;
+  bool get isViewingDeleted => _viewingDeleted;
   bool get isSending => _isSending;
   String? get errorMessage => _errorMessage;
   VoiceRecorder get voiceRecorder => _voice;
@@ -105,6 +107,7 @@ class ChatController extends ChangeNotifier {
   Future<void> startNewChat() async {
     final uid = _activeUserId;
     if (uid == null) return;
+    _viewingDeleted = false;
     _errorMessage = null;
     try {
       _currentChat = await _chats.createChat(userId: uid);
@@ -118,8 +121,19 @@ class ChatController extends ChangeNotifier {
   }
 
   void selectChat(ChatSession chat) {
-    if (_currentChat?.id == chat.id) return;
+    if (_currentChat?.id == chat.id && !_viewingDeleted) return;
     _currentChat = chat;
+    _viewingDeleted = false;
+    final uid = _activeUserId;
+    if (uid != null) _subscribeToMessages(chat.id, uid);
+    notifyListeners();
+  }
+
+  /// Opens a soft-deleted chat read-only so the user can review its messages.
+  void viewDeletedChat(ChatSession chat) {
+    if (_currentChat?.id == chat.id && _viewingDeleted) return;
+    _currentChat = chat;
+    _viewingDeleted = true;
     final uid = _activeUserId;
     if (uid != null) _subscribeToMessages(chat.id, uid);
     notifyListeners();
@@ -138,7 +152,7 @@ class ChatController extends ChangeNotifier {
 
   Future<void> sendText(String text) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty || _isSending) return;
+    if (trimmed.isEmpty || _isSending || _viewingDeleted) return;
     await _sendTurn(prompt: trimmed, userText: trimmed);
   }
 
@@ -296,6 +310,40 @@ class ChatController extends ChangeNotifier {
     );
   }
 
+  Future<void> renameChat(ChatSession chat, String newTitle) async {
+    final title = newTitle.trim();
+    if (title.isEmpty || title == chat.title) return;
+    try {
+      await _chats.updateChatTitle(chat.id, title);
+      if (_currentChat?.id == chat.id) {
+        _currentChat = ChatSession(
+          id: chat.id,
+          userId: chat.userId,
+          title: title,
+          createdAt: chat.createdAt,
+          updatedAt: chat.updatedAt,
+          isDeleted: chat.isDeleted,
+          isPinned: chat.isPinned,
+          deletedAt: chat.deletedAt,
+          expireAt: chat.expireAt,
+        );
+        notifyListeners();
+      }
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> togglePin(ChatSession chat) async {
+    try {
+      await _chats.setPinned(chat.id, !chat.isPinned);
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
+  }
+
   // ---------- Soft delete / restore ----------
 
   Future<void> softDelete(ChatSession chat) async {
@@ -320,6 +368,38 @@ class ChatController extends ChangeNotifier {
     if (uid == null) return;
     try {
       await _chats.restoreChat(chat.id, uid);
+      if (_currentChat?.id == chat.id) {
+        _viewingDeleted = false;
+        _currentChat = ChatSession(
+          id: chat.id,
+          userId: chat.userId,
+          title: chat.title,
+          createdAt: chat.createdAt,
+          updatedAt: chat.updatedAt,
+          isDeleted: false,
+          isPinned: chat.isPinned,
+          deletedAt: null,
+          expireAt: null,
+        );
+      }
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> permanentDelete(ChatSession chat) async {
+    final uid = _activeUserId;
+    if (uid == null) return;
+    try {
+      await _chats.permanentDeleteChat(chat.id, uid);
+      if (_currentChat?.id == chat.id) {
+        _currentChat = null;
+        _messagesSub?.cancel();
+        _currentMessages = [];
+      }
+      notifyListeners();
     } catch (e) {
       _errorMessage = e.toString();
       notifyListeners();

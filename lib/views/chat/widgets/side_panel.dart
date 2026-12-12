@@ -85,13 +85,43 @@ class _ChatsTab extends StatelessWidget {
       );
     }
 
-    return ListView.builder(
-      itemCount: chats.length,
-      itemBuilder: (context, i) {
-        final chat = chats[i];
-        final selected = controller.currentChat?.id == chat.id;
-        return _ChatTile(chat: chat, selected: selected);
-      },
+    final pinned = chats.where((c) => c.isPinned).toList();
+    final others = chats.where((c) => !c.isPinned).toList();
+
+    Widget tile(ChatSession chat) => _ChatTile(
+          chat: chat,
+          selected: controller.currentChat?.id == chat.id,
+        );
+
+    return ListView(
+      children: [
+        if (pinned.isNotEmpty) ...[
+          const _SectionHeader(label: 'Pinned'),
+          ...pinned.map(tile),
+          const Divider(height: 16),
+        ],
+        ...others.map(tile),
+      ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(
+        label,
+        style: Theme.of(context)
+            .textTheme
+            .labelMedium
+            ?.copyWith(color: Theme.of(context).colorScheme.outline),
+      ),
     );
   }
 }
@@ -114,6 +144,9 @@ class _ChatTile extends StatelessWidget {
       selected: selected,
       selectedTileColor: theme.colorScheme.secondaryContainer
           .withValues(alpha: 0.4),
+      leading: chat.isPinned
+          ? Icon(Icons.push_pin, size: 16, color: theme.colorScheme.primary)
+          : null,
       title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: subtitle.isEmpty ? null : Text(subtitle),
       onTap: () {
@@ -125,12 +158,36 @@ class _ChatTile extends StatelessWidget {
       trailing: PopupMenuButton<String>(
         icon: const Icon(Icons.more_vert, size: 18),
         onSelected: (value) {
-          if (value == 'delete') {
-            context.read<ChatController>().softDelete(chat);
+          final controller = context.read<ChatController>();
+          switch (value) {
+            case 'rename':
+              _showRenameDialog(context, chat);
+            case 'pin':
+              controller.togglePin(chat);
+            case 'delete':
+              controller.softDelete(chat);
           }
         },
-        itemBuilder: (_) => const [
+        itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: 'rename',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.edit_outlined),
+              title: Text('Rename'),
+            ),
+          ),
           PopupMenuItem(
+            value: 'pin',
+            child: ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(chat.isPinned ? Icons.push_pin_outlined : Icons.push_pin),
+              title: Text(chat.isPinned ? 'Unpin' : 'Pin'),
+            ),
+          ),
+          const PopupMenuItem(
             value: 'delete',
             child: ListTile(
               dense: true,
@@ -142,6 +199,40 @@ class _ChatTile extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _showRenameDialog(BuildContext context, ChatSession chat) async {
+    final controller = TextEditingController(text: chat.title);
+    final newTitle = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename chat'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 60,
+          decoration: const InputDecoration(
+            labelText: 'Title',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (v) => Navigator.of(dialogContext).pop(v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newTitle != null && newTitle.trim().isNotEmpty && context.mounted) {
+      await context.read<ChatController>().renameChat(chat, newTitle);
+    }
   }
 }
 
@@ -165,6 +256,13 @@ class _DeletedTab extends StatelessWidget {
       itemBuilder: (context, i) => DeletedChatTile(
         chat: chats[i],
         onRestore: () => controller.restore(chats[i]),
+        onPermanentDelete: () => controller.permanentDelete(chats[i]),
+        onView: () {
+          controller.viewDeletedChat(chats[i]);
+          if (MediaQuery.of(context).size.width <= 900) {
+            Navigator.of(context).maybePop();
+          }
+        },
       ),
     );
   }
