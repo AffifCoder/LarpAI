@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:chat_project/controllers/auth_controller.dart';
@@ -30,6 +31,9 @@ class ChatController extends ChangeNotifier {
   final GeminiService _gemini;
   final StorageService _storage;
   final VoiceRecorder _voice;
+
+  /// ~512KB binary ≈ 683KB base64 — safely under the 1MiB Firestore doc limit.
+  static const _kMaxInlineAttachmentBytes = 512 * 1024;
 
   StreamSubscription<AppUser?>? _authSub;
   StreamSubscription<List<ChatSession>>? _activeSub;
@@ -68,11 +72,11 @@ class ChatController extends ChangeNotifier {
     _activeSub = _chats.watchActiveChats(userId).listen((chats) {
       _activeChats = chats;
       notifyListeners();
-    });
+    }, onError: _handleStreamError);
     _deletedSub = _chats.watchDeletedChats(userId).listen((chats) {
       _deletedChats = chats;
       notifyListeners();
-    });
+    }, onError: _handleStreamError);
   }
 
   void _resetChatState() {
@@ -90,30 +94,44 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _handleStreamError(Object error) {
+    debugPrint('Chat stream error: $error');
+    _errorMessage = error.toString();
+    notifyListeners();
+  }
+
   // ---------- Chat selection ----------
 
   Future<void> startNewChat() async {
     final uid = _activeUserId;
     if (uid == null) return;
-    _currentChat = await _chats.createChat(userId: uid);
-    _subscribeToMessages(_currentChat!.id);
-    notifyListeners();
+    _errorMessage = null;
+    try {
+      _currentChat = await _chats.createChat(userId: uid);
+      _subscribeToMessages(_currentChat!.id, uid);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Failed to create chat: $e');
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
   }
 
   void selectChat(ChatSession chat) {
     if (_currentChat?.id == chat.id) return;
     _currentChat = chat;
-    _subscribeToMessages(chat.id);
+    final uid = _activeUserId;
+    if (uid != null) _subscribeToMessages(chat.id, uid);
     notifyListeners();
   }
 
-  void _subscribeToMessages(String chatId) {
+  void _subscribeToMessages(String chatId, String userId) {
     _messagesSub?.cancel();
     _currentMessages = [];
-    _messagesSub = _chats.watchMessages(chatId).listen((messages) {
+    _messagesSub = _chats.watchMessages(chatId, userId).listen((messages) {
       _currentMessages = messages;
       notifyListeners();
-    });
+    }, onError: _handleStreamError);
   }
 
   // ---------- Sending ----------
@@ -206,17 +224,26 @@ class ChatController extends ChangeNotifier {
     try {
       chat ??= await _chats.createChat(userId: uid);
       _currentChat = chat;
-      _subscribeToMessages(chat.id);
+      _subscribeToMessages(chat.id, uid);
 
+      // Try Firebase Storage first; on failure (e.g. Spark plan without
+      // Storage) fall back to embedding small files as base64 in Firestore.
       String? attachmentUrl;
+      String? attachmentData;
       if (attachment != null) {
-        attachmentUrl = await _storage.uploadAttachment(
-          userId: uid,
-          chatId: chat.id,
-          bytes: attachment.bytes,
-          fileName: attachment.fileName,
-          mimeType: attachment.mimeType,
-        );
+        try {
+          attachmentUrl = await _storage.uploadAttachment(
+            userId: uid,
+            chatId: chat.id,
+            bytes: attachment.bytes,
+            fileName: attachment.fileName,
+            mimeType: attachment.mimeType,
+          );
+        } catch (_) {
+          if (attachment.bytes.length <= _kMaxInlineAttachmentBytes) {
+            attachmentData = base64Encode(attachment.bytes);
+          }
+        }
       }
 
       await _chats.addMessage(ChatMessage(
@@ -229,6 +256,7 @@ class ChatController extends ChangeNotifier {
         attachmentUrl: attachmentUrl,
         attachmentMimeType: attachment?.mimeType,
         attachmentFileName: attachment?.fileName,
+        attachmentData: attachmentData,
       ));
 
       final reply = await _gemini.generateReply(
@@ -271,17 +299,31 @@ class ChatController extends ChangeNotifier {
   // ---------- Soft delete / restore ----------
 
   Future<void> softDelete(ChatSession chat) async {
-    await _chats.softDeleteChat(chat.id);
-    if (_currentChat?.id == chat.id) {
-      _currentChat = null;
-      _messagesSub?.cancel();
-      _currentMessages = [];
+    final uid = _activeUserId;
+    if (uid == null) return;
+    try {
+      await _chats.softDeleteChat(chat.id, uid);
+      if (_currentChat?.id == chat.id) {
+        _currentChat = null;
+        _messagesSub?.cancel();
+        _currentMessages = [];
+      }
+      notifyListeners();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   Future<void> restore(ChatSession chat) async {
-    await _chats.restoreChat(chat.id);
+    final uid = _activeUserId;
+    if (uid == null) return;
+    try {
+      await _chats.restoreChat(chat.id, uid);
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
   }
 
   @override

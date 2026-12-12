@@ -15,6 +15,7 @@ class ChatMessage {
     this.attachmentUrl,
     this.attachmentMimeType,
     this.attachmentFileName,
+    this.attachmentData,
     this.createdAt,
   });
 
@@ -27,6 +28,11 @@ class ChatMessage {
   final String? attachmentUrl;
   final String? attachmentMimeType;
   final String? attachmentFileName;
+
+  /// Base64-encoded attachment bytes, used when Firebase Storage is
+  /// unavailable (Spark plan) and the file is small enough to fit in a
+  /// Firestore document.
+  final String? attachmentData;
   final DateTime? createdAt;
 
   bool get hasAttachment => attachmentType != AttachmentType.none;
@@ -46,6 +52,7 @@ class ChatMessage {
       attachmentUrl: data['attachmentUrl'] as String?,
       attachmentMimeType: data['attachmentMimeType'] as String?,
       attachmentFileName: data['attachmentFileName'] as String?,
+      attachmentData: data['attachmentData'] as String?,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     );
   }
@@ -60,6 +67,7 @@ class ChatMessage {
       'attachmentUrl': attachmentUrl,
       'attachmentMimeType': attachmentMimeType,
       'attachmentFileName': attachmentFileName,
+      'attachmentData': attachmentData,
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : FieldValue.serverTimestamp(),
     };
   }

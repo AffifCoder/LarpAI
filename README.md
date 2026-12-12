@@ -75,6 +75,11 @@ flutter run -d chrome  # web
 
 ## Notes
 
+- **Firebase Storage on Spark**: Storage requires a billing account. The app
+  still works without it — attachments are sent to Gemini inline, and files
+  ≤512KB are stored as base64 inside the Firestore message so they render in
+  chat history. Larger files are sent to Gemini but won't have a persisted
+  preview. Upgrade to Blaze to enable full Storage uploads.
 - Voice recording uses the `record` package (AAC-LC `.m4a`, 16 kHz mono).
   The pipeline is isolated behind `VoiceRecorder` so it can be swapped for the
   Firebase AI Live API later.

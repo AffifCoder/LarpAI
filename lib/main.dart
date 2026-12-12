@@ -1,18 +1,55 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter/foundation.dart';
 import 'package:chat_project/controllers/auth_controller.dart';
 import 'package:chat_project/controllers/chat_controller.dart';
 import 'package:chat_project/firebase_options.dart';
 import 'package:chat_project/views/auth/login_screen.dart';
 import 'package:chat_project/views/chat/chat_screen.dart';
 
+/// reCAPTCHA v3 site key for Firebase App Check on web release builds.
+/// Create one in Firebase Console → App Check → Apps → your web app →
+/// reCAPTCHA provider. Leave empty to use the debug provider everywhere.
+const String kRecaptchaSiteKey = '';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  await _activateAppCheck();
   runApp(const ChatApp());
+}
+
+Future<void> _activateAppCheck() async {
+  if (kIsWeb) {
+    await FirebaseAppCheck.instance.activate(
+      providerWeb: kDebugMode || kRecaptchaSiteKey.isEmpty
+          ? WebDebugProvider()
+          : ReCaptchaV3Provider(kRecaptchaSiteKey),
+    );
+    return;
+  }
+
+  switch (defaultTargetPlatform) {
+    case TargetPlatform.android:
+      await FirebaseAppCheck.instance.activate(
+        providerAndroid: kDebugMode
+            ? const AndroidDebugProvider()
+            : const AndroidPlayIntegrityProvider(),
+      );
+    case TargetPlatform.iOS:
+    case TargetPlatform.macOS:
+      await FirebaseAppCheck.instance.activate(
+        providerApple: kDebugMode
+            ? const AppleDebugProvider()
+            : const AppleAppAttestWithDeviceCheckFallbackProvider(),
+      );
+    default:
+      break;
+  }
 }
 
 class ChatApp extends StatelessWidget {

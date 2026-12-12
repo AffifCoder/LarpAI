@@ -21,30 +21,45 @@ class ChatRepository {
 
   // ---------- Queries ----------
 
+  // Queries sort in memory to avoid requiring composite Firestore indexes.
+
   Stream<List<ChatSession>> watchActiveChats(String userId) {
     return _chats
         .where('userId', isEqualTo: userId)
         .where('isDeleted', isEqualTo: false)
-        .orderBy('updatedAt', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map(ChatSession.fromFirestore).toList());
+        .map((snap) {
+          final chats = snap.docs.map(ChatSession.fromFirestore).toList()
+            ..sort((a, b) => (b.updatedAt ?? DateTime(0))
+                .compareTo(a.updatedAt ?? DateTime(0)));
+          return chats;
+        });
   }
 
   Stream<List<ChatSession>> watchDeletedChats(String userId) {
     return _chats
         .where('userId', isEqualTo: userId)
         .where('isDeleted', isEqualTo: true)
-        .orderBy('deletedAt', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map(ChatSession.fromFirestore).toList());
+        .map((snap) {
+          final chats = snap.docs.map(ChatSession.fromFirestore).toList()
+            ..sort((a, b) => (b.deletedAt ?? DateTime(0))
+                .compareTo(a.deletedAt ?? DateTime(0)));
+          return chats;
+        });
   }
 
-  Stream<List<ChatMessage>> watchMessages(String chatId) {
+  Stream<List<ChatMessage>> watchMessages(String chatId, String userId) {
     return _messages
         .where('chatId', isEqualTo: chatId)
-        .orderBy('createdAt')
+        .where('userId', isEqualTo: userId)
         .snapshots()
-        .map((snap) => snap.docs.map(ChatMessage.fromFirestore).toList());
+        .map((snap) {
+          final messages = snap.docs.map(ChatMessage.fromFirestore).toList()
+            ..sort((a, b) => (a.createdAt ?? DateTime(0))
+                .compareTo(b.createdAt ?? DateTime(0)));
+          return messages;
+        });
   }
 
   // ---------- Chat CRUD ----------
@@ -75,7 +90,7 @@ class ChatRepository {
     });
   }
 
-  Future<void> softDeleteChat(String chatId) async {
+  Future<void> softDeleteChat(String chatId, String userId) async {
     final now = DateTime.now();
     final expireAt = now.add(_kDeletedRetention);
     final batch = _db.batch();
@@ -85,16 +100,14 @@ class ChatRepository {
       'expireAt': Timestamp.fromDate(expireAt),
     });
     // Stamp the same expiry on messages so Firestore TTL removes them too.
-    final messages = await _messages
-        .where('chatId', isEqualTo: chatId)
-        .get();
+    final messages = await _messagesForChat(chatId, userId).get();
     for (final doc in messages.docs) {
       batch.update(doc.reference, {'expireAt': Timestamp.fromDate(expireAt)});
     }
     await batch.commit();
   }
 
-  Future<void> restoreChat(String chatId) async {
+  Future<void> restoreChat(String chatId, String userId) async {
     final batch = _db.batch();
     batch.update(_chats.doc(chatId), {
       'isDeleted': false,
@@ -102,13 +115,17 @@ class ChatRepository {
       'expireAt': FieldValue.delete(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
-    final messages = await _messages
-        .where('chatId', isEqualTo: chatId)
-        .get();
+    final messages = await _messagesForChat(chatId, userId).get();
     for (final doc in messages.docs) {
       batch.update(doc.reference, {'expireAt': FieldValue.delete()});
     }
     await batch.commit();
+  }
+
+  Query<Map<String, dynamic>> _messagesForChat(String chatId, String userId) {
+    return _messages
+        .where('chatId', isEqualTo: chatId)
+        .where('userId', isEqualTo: userId);
   }
 
   // ---------- Messages ----------

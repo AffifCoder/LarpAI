@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -84,20 +87,28 @@ class _AttachmentView extends StatelessWidget {
     final theme = Theme.of(context);
     final url = message.attachmentUrl;
 
-    if (message.attachmentType == AttachmentType.image && url != null) {
+    if (message.attachmentType == AttachmentType.image &&
+        (url != null || message.attachmentData != null)) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: Image.network(
-            url,
-            loadingBuilder: (context, child, progress) => progress == null
-                ? child
-                : const SizedBox(
-                    height: 120,
-                    child: Center(child: CircularProgressIndicator())),
-            errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-          ),
+          child: url != null
+              ? Image.network(
+                  url,
+                  loadingBuilder: (context, child, progress) => progress == null
+                      ? child
+                      : const SizedBox(
+                          height: 120,
+                          child:
+                              Center(child: CircularProgressIndicator())),
+                  errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                )
+              : Image.memory(
+                  Uint8List.fromList(
+                      base64Decode(message.attachmentData!)),
+                  errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
+                ),
         ),
       );
     }
