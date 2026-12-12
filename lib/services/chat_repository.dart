@@ -1,0 +1,133 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:uuid/uuid.dart';
+import 'package:chat_project/models/chat_message.dart';
+import 'package:chat_project/models/chat_session.dart';
+
+const _kChats = 'chats';
+const _kMessages = 'messages';
+const _kDeletedRetention = Duration(days: 30);
+
+class ChatRepository {
+  ChatRepository({FirebaseFirestore? firestore})
+      : _db = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _db;
+  final _uuid = const Uuid();
+
+  CollectionReference<Map<String, dynamic>> get _chats =>
+      _db.collection(_kChats);
+  CollectionReference<Map<String, dynamic>> get _messages =>
+      _db.collection(_kMessages);
+
+  // ---------- Queries ----------
+
+  Stream<List<ChatSession>> watchActiveChats(String userId) {
+    return _chats
+        .where('userId', isEqualTo: userId)
+        .where('isDeleted', isEqualTo: false)
+        .orderBy('updatedAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map(ChatSession.fromFirestore).toList());
+  }
+
+  Stream<List<ChatSession>> watchDeletedChats(String userId) {
+    return _chats
+        .where('userId', isEqualTo: userId)
+        .where('isDeleted', isEqualTo: true)
+        .orderBy('deletedAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map(ChatSession.fromFirestore).toList());
+  }
+
+  Stream<List<ChatMessage>> watchMessages(String chatId) {
+    return _messages
+        .where('chatId', isEqualTo: chatId)
+        .orderBy('createdAt')
+        .snapshots()
+        .map((snap) => snap.docs.map(ChatMessage.fromFirestore).toList());
+  }
+
+  // ---------- Chat CRUD ----------
+
+  Future<ChatSession> createChat({required String userId, String? title}) async {
+    final now = DateTime.now();
+    final chat = ChatSession(
+      id: _uuid.v4(),
+      userId: userId,
+      title: title ?? 'New chat',
+      createdAt: now,
+      updatedAt: now,
+    );
+    await _chats.doc(chat.id).set(chat.toFirestore());
+    return chat;
+  }
+
+  Future<void> updateChatTitle(String chatId, String title) async {
+    await _chats.doc(chatId).update({
+      'title': title,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> touchChat(String chatId) async {
+    await _chats.doc(chatId).update({
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> softDeleteChat(String chatId) async {
+    final now = DateTime.now();
+    final expireAt = now.add(_kDeletedRetention);
+    final batch = _db.batch();
+    batch.update(_chats.doc(chatId), {
+      'isDeleted': true,
+      'deletedAt': Timestamp.fromDate(now),
+      'expireAt': Timestamp.fromDate(expireAt),
+    });
+    // Stamp the same expiry on messages so Firestore TTL removes them too.
+    final messages = await _messages
+        .where('chatId', isEqualTo: chatId)
+        .get();
+    for (final doc in messages.docs) {
+      batch.update(doc.reference, {'expireAt': Timestamp.fromDate(expireAt)});
+    }
+    await batch.commit();
+  }
+
+  Future<void> restoreChat(String chatId) async {
+    final batch = _db.batch();
+    batch.update(_chats.doc(chatId), {
+      'isDeleted': false,
+      'deletedAt': FieldValue.delete(),
+      'expireAt': FieldValue.delete(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    final messages = await _messages
+        .where('chatId', isEqualTo: chatId)
+        .get();
+    for (final doc in messages.docs) {
+      batch.update(doc.reference, {'expireAt': FieldValue.delete()});
+    }
+    await batch.commit();
+  }
+
+  // ---------- Messages ----------
+
+  Future<ChatMessage> addMessage(ChatMessage message) async {
+    final docRef = _messages.doc(message.id.isEmpty ? _uuid.v4() : message.id);
+    final msg = ChatMessage(
+      id: docRef.id,
+      chatId: message.chatId,
+      userId: message.userId,
+      role: message.role,
+      text: message.text,
+      attachmentType: message.attachmentType,
+      attachmentUrl: message.attachmentUrl,
+      attachmentMimeType: message.attachmentMimeType,
+      attachmentFileName: message.attachmentFileName,
+      createdAt: DateTime.now(),
+    );
+    await docRef.set(msg.toFirestore());
+    return msg;
+  }
+}
