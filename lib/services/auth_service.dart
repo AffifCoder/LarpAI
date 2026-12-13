@@ -27,11 +27,13 @@ class AuthService {
     if (user == null) {
       throw FirebaseAuthException(code: 'unknown', message: 'Sign up failed');
     }
-    if (displayName != null && displayName.isNotEmpty) {
-      await user.updateDisplayName(displayName);
+    final name = displayName?.trim();
+    if (name != null && name.isNotEmpty) {
+      await user.updateDisplayName(name);
       await user.reload();
     }
-    return AppUser.fromFirebaseUser(credential.user!);
+    final refreshed = _auth.currentUser;
+    return AppUser.fromFirebaseUser(refreshed ?? user);
   }
 
   Future<AppUser> signIn({required String email, required String password}) async {

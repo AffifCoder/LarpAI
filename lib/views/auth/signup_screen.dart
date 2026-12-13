@@ -14,6 +14,8 @@ class _SignupScreenState extends State<SignupScreen> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode();
+  final _emailFocus = FocusNode();
   bool _obscure = true;
 
   @override
@@ -21,18 +23,29 @@ class _SignupScreenState extends State<SignupScreen> {
     _name.dispose();
     _email.dispose();
     _password.dispose();
+    _passwordFocus.dispose();
+    _emailFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
     final auth = context.read<AuthController>();
+    if (auth.isLoading) return;
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     auth.clearError();
-    await auth.signup(
+    final ok = await auth.signup(
       email: _email.text,
       password: _password.text,
-      displayName: _name.text.trim().isEmpty ? null : _name.text.trim(),
+      displayName: _name.text,
     );
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    await auth.logout();
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    messenger.showSnackBar(const SnackBar(
+      content: Text('Account created successfully. Please sign in.'),
+    ));
   }
 
   @override
@@ -55,6 +68,8 @@ class _SignupScreenState extends State<SignupScreen> {
                 children: [
                   TextFormField(
                     controller: _name,
+                    textInputAction: TextInputAction.next,
+                    onFieldSubmitted: (_) => _emailFocus.requestFocus(),
                     decoration: const InputDecoration(
                       labelText: 'Name (optional)',
                       prefixIcon: Icon(Icons.person_outline),
@@ -64,7 +79,10 @@ class _SignupScreenState extends State<SignupScreen> {
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _email,
+                    focusNode: _emailFocus,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    onFieldSubmitted: (_) => _passwordFocus.requestFocus(),
                     decoration: const InputDecoration(
                       labelText: 'Email',
                       prefixIcon: Icon(Icons.email_outlined),
@@ -76,7 +94,10 @@ class _SignupScreenState extends State<SignupScreen> {
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _password,
+                    focusNode: _passwordFocus,
                     obscureText: _obscure,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
                     decoration: InputDecoration(
                       labelText: 'Password',
                       prefixIcon: const Icon(Icons.lock_outline),
